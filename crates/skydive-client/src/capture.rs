@@ -1,0 +1,203 @@
+use anyhow::{anyhow, Result};
+use bytes::Bytes;
+use image::RgbImage;
+use openh264::encoder::{Encoder, EncoderConfig};
+use openh264::formats::YUVBuffer;
+use tokio::io::AsyncReadExt;
+use tokio::process::Command;
+use tokio::sync::mpsc;
+use tracing::{debug, info, warn};
+
+/// 生成动态测试 RGB 画面并编码为 Annex-B H.264 帧（零外部进程，适合 E2E 确定性验证）
+pub struct SyntheticH264Encoder {
+    encoder: Encoder,
+    pub width: usize,
+    pub height: usize,
+}
+
+impl SyntheticH264Encoder {
+    pub fn new(width: usize, height: usize) -> Result<Self> {
+        let cfg = EncoderConfig::new().max_frame_rate(15.0);
+        let encoder = Encoder::with_api_config(openh264::OpenH264API::from_source(), cfg)
+            .map_err(|e| anyhow!("init openh264 encoder failed: {e}"))?;
+        Ok(Self {
+            encoder,
+            width,
+            height,
+        })
+    }
+
+    pub fn encode_rgb(&mut self, img: &RgbImage) -> Result<Bytes> {
+        let yuv = YUVBuffer::from_rgb_source(RgbSliceSource {
+            w: img.width() as usize,
+            h: img.height() as usize,
+            data: img.as_raw(),
+        });
+        let bitstream = self
+            .encoder
+            .encode(&yuv)
+            .map_err(|e| anyhow!("openh264 encode failed: {e}"))?;
+        Ok(Bytes::from(bitstream.to_vec()))
+    }
+
+    /// 构造带明显 UI 色块与可选局部突变区域的测试帧（用于验证静止跳帧与脏矩形 ROI）
+    pub fn make_test_frame(&self, variant: u8) -> RgbImage {
+        let mut img = RgbImage::new(self.width as u32, self.height as u32);
+        // 统一浅灰桌面背景 + 顶部菜单栏
+        for y in 0..self.height as u32 {
+            for x in 0..self.width as u32 {
+                let px = if y < 28 {
+                    [226, 232, 240]
+                } else {
+                    [248, 250, 252]
+                };
+                img.put_pixel(x, y, image::Rgb(px));
+            }
+        }
+        // 中央主窗口卡片
+        fill_rect(&mut img, 80, 60, 480, 280, [255, 255, 255]);
+        // 根据 variant 在不同局部绘制高亮按钮/弹窗变化（触发局部 ROI 检测）
+        match variant {
+            0 => {
+                fill_rect(&mut img, 240, 160, 120, 48, [37, 99, 235]);
+            }
+            1 => {
+                // 右下角弹出新按钮（触发像素突变 + 脏矩形 ROI）
+                fill_rect(&mut img, 240, 160, 120, 48, [37, 99, 235]);
+                fill_rect(&mut img, 390, 230, 140, 64, [220, 38, 38]);
+            }
+            _ => {
+                // 左上角切换新色块
+                fill_rect(&mut img, 100, 90, 150, 70, [16, 185, 129]);
+            }
+        }
+        img
+    }
+}
+
+struct RgbSliceSource<'a> {
+    w: usize,
+    h: usize,
+    data: &'a [u8],
+}
+
+impl<'a> openh264::formats::RGBSource for RgbSliceSource<'a> {
+    fn dimensions(&self) -> (usize, usize) {
+        (self.w, self.h)
+    }
+    fn pixel_f32(&self, x: usize, y: usize) -> (f32, f32, f32) {
+        let idx = (y * self.w + x) * 3;
+        (
+            self.data[idx] as f32,
+            self.data[idx + 1] as f32,
+            self.data[idx + 2] as f32,
+        )
+    }
+}
+
+fn fill_rect(img: &mut RgbImage, x0: u32, y0: u32, w: u32, h: u32, color: [u8; 3]) {
+    let max_x = (x0 + w).min(img.width());
+    let max_y = (y0 + h).min(img.height());
+    for y in y0..max_y {
+        for x in x0..max_x {
+            img.put_pixel(x, y, image::Rgb(color));
+        }
+    }
+}
+
+/// 启动 macOS 真实屏幕采集（通过本机 ffmpeg avfoundation 零 B 帧编码输出 Annex-B H.264 帧）
+pub fn spawn_macos_screen_capture(
+    fps: u32,
+    screen_index: u32,
+) -> Result<mpsc::Receiver<Bytes>> {
+    let (tx, rx) = mpsc::channel::<Bytes>(4);
+    let mut child = Command::new("ffmpeg")
+        .args([
+            "-loglevel",
+            "error",
+            "-f",
+            "avfoundation",
+            "-framerate",
+            &fps.to_string(),
+            "-capture_cursor",
+            "0",
+            "-i",
+            &format!("{screen_index}:none"),
+            "-vf",
+            "scale=1280:-2",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-tune",
+            "zerolatency",
+            "-bf",
+            "0",
+            "-g",
+            &(fps * 2).to_string(),
+            "-pix_fmt",
+            "yuv420p",
+            "-f",
+            "h264",
+            "pipe:1",
+        ])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()?;
+
+    let mut stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| anyhow!("failed to open ffmpeg stdout"))?;
+
+    info!("Started macOS ffmpeg screen capture (fps={fps}, screen_index={screen_index})");
+
+    tokio::spawn(async move {
+        let mut buf = vec![0u8; 64 * 1024];
+        let mut acc = Vec::<u8>::with_capacity(256 * 1024);
+        loop {
+            match stdout.read(&mut buf).await {
+                Ok(0) => {
+                    debug!("ffmpeg screen capture EOF");
+                    break;
+                }
+                Ok(n) => {
+                    acc.extend_from_slice(&buf[..n]);
+                    // 按 Annex-B 起始码切分完整 Access Unit（遇到下一个 SPS/IDR/Slice 吐出上一帧）
+                    while let Some(frame) = pop_annexb_unit(&mut acc) {
+                        if tx.try_send(frame).is_err() {
+                            // Drop-Oldest 背压保护
+                        }
+                    }
+                }
+                Err(e) => {
+                    warn!("ffmpeg stdout read error: {e}");
+                    break;
+                }
+            }
+        }
+        let _ = child.kill().await;
+    });
+
+    Ok(rx)
+}
+
+fn pop_annexb_unit(acc: &mut Vec<u8>) -> Option<Bytes> {
+    let start = find_start_code(acc, 0)?;
+    let next = find_start_code(acc, start + 4)?;
+    let unit = acc.drain(..next).collect::<Vec<u8>>();
+    Some(Bytes::from(unit))
+}
+
+fn find_start_code(data: &[u8], from: usize) -> Option<usize> {
+    if data.len() < from + 4 {
+        return None;
+    }
+    for i in from..=(data.len() - 4) {
+        if data[i] == 0 && data[i + 1] == 0 && data[i + 2] == 0 && data[i + 3] == 1 {
+            return Some(i);
+        }
+    }
+    None
+}

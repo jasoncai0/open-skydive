@@ -1,0 +1,10 @@
+# Open-Skydive 配置样例（通过环境变量传入，密钥不落盘）
+#
+# OpenAI-compatible 多模态 VLM 配置示例：
+# export SKYDIVE_PROVIDER="openai_compat"
+# export SKYDIVE_API_BASE="https://api.openai.com/v1"          # 或 OpenRouter / 硅基流动 / 阿里云百炼兼容地址
+# export SKYDIVE_API_KEY="sk-..."
+# export SKYDIVE_MODEL="gpt-4o-mini"                           # 或 qwen2.5-vl-72b-instruct / google/gemini-2.5-flash
+#
+# 离线自动化验证模式（无需 API Key）：
+# export SKYDIVE_PROVIDER="mock"

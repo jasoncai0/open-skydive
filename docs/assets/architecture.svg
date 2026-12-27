@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 360" width="1040" height="360">
+  <defs>
+    <marker id="ar-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="ar-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+    </marker>
+    <marker id="ar-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#fb7185"/>
+    </marker>
+  </defs>
+  <rect width="1040" height="360" rx="12" fill="#0f172a"/>
+  <text x="28" y="38" fill="#f8fafc" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="18" font-weight="700">Open-Skydive Architecture (Rust + WebRTC + Pluggable VLM)</text>
+  <text x="28" y="58" fill="#94a3b8" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="12">Full-duplex reverse cloud-gaming loop: H.264 + Opus uplink, Drop-Oldest dual-scale sampling, Coordinate-Fencing &amp; Two-Tier Safety Gate</text>
+
+  <!-- Client Box -->
+  <rect x="28" y="80" width="300" height="252" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="44" y="106" fill="#38bdf8" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="14" font-weight="700">skydive-client (Native Harness)</text>
+  <rect x="44" y="120" width="268" height="44" rx="6" fill="#0f172a" stroke="#334155"/>
+  <text x="56" y="139" fill="#e2e8f0" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="12" font-weight="600">Capture + Audio VAD</text>
+  <text x="56" y="155" fill="#94a3b8" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="11">ffmpeg H.264 (0-B) + Opus 48kHz + RMS VAD</text>
+
+  <rect x="44" y="174" width="268" height="44" rx="6" fill="#0f172a" stroke="#334155"/>
+  <text x="56" y="193" fill="#e2e8f0" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="12" font-weight="600">Coordinate-Fencing + Window Probe</text>
+  <text x="56" y="209" fill="#94a3b8" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="11">Verify expected_win_id &amp; --lock-window</text>
+
+  <rect x="44" y="228" width="268" height="44" rx="6" fill="#0f172a" stroke="#334155"/>
+  <text x="56" y="247" fill="#e2e8f0" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="12" font-weight="600">Action Executor (--dry-run / --live)</text>
+  <text x="56" y="263" fill="#94a3b8" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="11">[0,1000] norm -&gt; logical DPI + 60Hz drag</text>
+
+  <rect x="44" y="282" width="268" height="36" rx="6" fill="#3f1d2e" stroke="#fb7185"/>
+  <text x="56" y="304" fill="#fecdd3" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="11.5" font-weight="600">HumanOverride Mouse Guard + REPL Barge-in</text>
+
+  <!-- Server Box -->
+  <rect x="416" y="80" width="596" height="252" rx="10" fill="#1e293b" stroke="#34d399" stroke-width="1.5"/>
+  <text x="432" y="106" fill="#34d399" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="14" font-weight="700">skydive-server (WebRTC Transceiver + Agent Runtime)</text>
+
+  <rect x="432" y="120" width="266" height="62" rx="6" fill="#0f172a" stroke="#334155"/>
+  <text x="444" y="140" fill="#e2e8f0" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="12" font-weight="600">WebRTC + OpenH264 + Drop-Oldest</text>
+  <text x="444" y="158" fill="#94a3b8" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="11">Axum SDP + watch single-slot buffer</text>
+  <text x="444" y="173" fill="#94a3b8" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="11">Static frame skip + Global/ROI crops</text>
+
+  <rect x="726" y="120" width="270" height="62" rx="6" fill="#0f172a" stroke="#38bdf8"/>
+  <text x="738" y="140" fill="#e2e8f0" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="12" font-weight="600">Pluggable VisionProvider Trait</text>
+  <text x="738" y="158" fill="#94a3b8" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="11">Google Gemini (gemini-3.5-flash-lite)</text>
+  <text x="738" y="173" fill="#94a3b8" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="11">OpenAI-Compat (GPT-4o / Qwen-VL) / Mock</text>
+
+  <rect x="432" y="200" width="266" height="54" rx="6" fill="#0f172a" stroke="#334155"/>
+  <text x="444" y="220" fill="#e2e8f0" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="12" font-weight="600">Context &amp; Speculative Rollback</text>
+  <text x="444" y="238" fill="#94a3b8" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="11">Hot window + ActionLedger + ACK truncate</text>
+
+  <rect x="726" y="200" width="270" height="54" rx="6" fill="#3f1d2e" stroke="#fb7185"/>
+  <text x="738" y="220" fill="#fecdd3" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="12" font-weight="600">Two-Tier Synchronous Safety Gate</text>
+  <text x="738" y="238" fill="#fda4af" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="11">Tier1 fast block + Tier2 ConfirmRequest</text>
+
+  <rect x="432" y="268" width="564" height="48" rx="6" fill="#0f172a" stroke="#34d399"/>
+  <text x="444" y="289" fill="#a7f3d0" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="12" font-weight="600">Live Telemetry Web Dashboard (http://127.0.0.1:8787/)</text>
+  <text x="444" y="306" fill="#94a3b8" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="11">500ms live Global + Canvas Cursor/Guide Overlay + Dirty Rect ROI + Metrics &amp; Ledger</text>
+
+  <!-- Arrows -->
+  <path d="M 328 150 L 416 150" fill="none" stroke="#38bdf8" stroke-width="2" marker-end="url(#ar-b)"/>
+  <text x="336" y="142" fill="#38bdf8" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="10.5" font-weight="600">H.264 + Opus</text>
+  <path d="M 416 230 L 328 230" fill="none" stroke="#34d399" stroke-width="2" marker-end="url(#ar-g)"/>
+  <text x="334" y="222" fill="#34d399" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="10.5" font-weight="600">Action / Confirm</text>
+  <path d="M 698 150 L 726 150" fill="none" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#ar-b)"/>
+  <path d="M 860 182 L 860 200" fill="none" stroke="#fb7185" stroke-width="1.8" marker-end="url(#ar-r)"/>
+</svg>
