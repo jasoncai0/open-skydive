@@ -194,3 +194,51 @@ pub struct SdpAnswerResponse {
     pub session_id: String,
     pub sdp: String,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn norm_point_clamps_and_maps_accurately() {
+        let p = NormPoint::new(-50.0, 1200.0);
+        assert_eq!(p.x, 0.0);
+        assert_eq!(p.y, 1000.0);
+
+        let mid = NormPoint::new(500.0, 250.0);
+        assert_eq!(mid.to_screen_coords(1920, 1080), (960, 270));
+        assert_eq!(mid.to_screen_coords(1512, 982), (756, 246));
+    }
+
+    #[test]
+    fn downlink_and_uplink_json_roundtrip() {
+        let cmd = DownlinkMsg::ActionCommand {
+            seq: 7,
+            expected_win_id: Some("Chrome::Docs".into()),
+            kind: ActionKind::Drag {
+                from: NormPoint::new(100.0, 200.0),
+                to: NormPoint::new(800.0, 600.0),
+                duration_ms: 240,
+            },
+            rationale: "drag slider".into(),
+        };
+        let s = serde_json::to_string(&cmd).unwrap();
+        let back: DownlinkMsg = serde_json::from_str(&s).unwrap();
+        match back {
+            DownlinkMsg::ActionCommand { seq, kind, .. } => {
+                assert_eq!(seq, 7);
+                assert!(matches!(kind, ActionKind::Drag { duration_ms: 240, .. }));
+            }
+            _ => panic!("unexpected variant"),
+        }
+
+        let vad = UplinkMsg::AudioVad {
+            speaking: true,
+            rms_db: -19.2,
+            timestamp_ms: 123456,
+        };
+        let s2 = serde_json::to_string(&vad).unwrap();
+        let back2: UplinkMsg = serde_json::from_str(&s2).unwrap();
+        assert!(matches!(back2, UplinkMsg::AudioVad { speaking: true, .. }));
+    }
+}

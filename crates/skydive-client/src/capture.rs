@@ -201,3 +201,27 @@ fn find_start_code(data: &[u8], from: usize) -> Option<usize> {
     }
     None
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn synthetic_h264_encodes_non_empty_annexb() {
+        let mut enc = SyntheticH264Encoder::new(320, 180).unwrap();
+        let img = enc.make_test_frame(0);
+        let bytes = enc.encode_rgb(&img).unwrap();
+        assert!(bytes.len() > 32);
+        assert!(bytes.starts_with(&[0, 0, 0, 1]));
+    }
+
+    #[test]
+    fn pop_annexb_unit_splits_multiple_nalus() {
+        let mut buf = vec![0, 0, 0, 1, 0x67, 0x42, 0, 0, 0, 1, 0x68, 0xCE, 0, 0, 0, 1, 0x65];
+        let u1 = pop_annexb_unit(&mut buf).unwrap();
+        assert_eq!(&u1[..], &[0, 0, 0, 1, 0x67, 0x42]);
+        let u2 = pop_annexb_unit(&mut buf).unwrap();
+        assert_eq!(&u2[..], &[0, 0, 0, 1, 0x68, 0xCE]);
+        assert!(pop_annexb_unit(&mut buf).is_none());
+    }
+}

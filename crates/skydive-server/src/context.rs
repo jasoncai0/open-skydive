@@ -97,3 +97,61 @@ impl SessionContext {
             .join("\n")
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use skydive_proto::NormPoint;
+
+    fn dummy_frame(id: u64) -> DualScaleFrame {
+        DualScaleFrame {
+            frame_id: id,
+            diff_score: 10.0,
+            global_jpeg_b64: String::new(),
+            roi_jpeg_b64: None,
+            roi_box: None,
+            width: 640,
+            height: 360,
+        }
+    }
+
+    #[test]
+    fn hot_window_evicts_oldest_frames() {
+        let mut ctx = SessionContext::new(3);
+        for i in 1..=6 {
+            ctx.push_hot_frame(dummy_frame(i));
+        }
+        assert_eq!(ctx.hot_frames.len(), 3);
+        let ids: Vec<u64> = ctx.hot_frames.iter().map(|f| f.frame_id).collect();
+        assert_eq!(ids, vec![4, 5, 6]);
+    }
+
+    #[test]
+    fn rollback_truncates_only_unacked_speculative_actions() {
+        let mut ctx = SessionContext::new(3);
+        let s1 = ctx.record_speculative_action(
+            ActionKind::Click {
+                point: NormPoint::new(100.0, 100.0),
+                right_button: false,
+            },
+            "step1".into(),
+        );
+        ctx.mark_acked(s1);
+        let _s2 = ctx.record_speculative_action(
+            ActionKind::TypeText { text: "Q4".into() },
+            "speculative step2".into(),
+        );
+        let _s3 = ctx.record_speculative_action(
+            ActionKind::Hotkey {
+                keys: vec!["enter".into()],
+            },
+            "speculative step3".into(),
+        );
+
+        let dropped = ctx.rollback_to_ack(s1, "user barge-in");
+        assert_eq!(dropped, 2);
+        assert_eq!(ctx.action_ledger.len(), 1);
+        assert_eq!(ctx.action_ledger[0].seq, s1);
+        assert!(ctx.interrupted_banner.as_deref().unwrap().contains("barge-in"));
+    }
+}

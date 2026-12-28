@@ -176,3 +176,47 @@ fn encode_jpeg_b64(img: &DynamicImage, quality: u8) -> String {
     let _ = enc.encode_image(img);
     B64.encode(buf.into_inner())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn solid_rgb(w: u32, h: u32, color: [u8; 3]) -> RgbImage {
+        let mut img = RgbImage::new(w, h);
+        for p in img.pixels_mut() {
+            *p = image::Rgb(color);
+        }
+        img
+    }
+
+    #[test]
+    fn skips_static_frames_and_emits_roi_on_local_change() {
+        let mut sampler = VisualSampler::new(SamplerConfig::default());
+        let base = solid_rgb(640, 360, [240, 240, 240]);
+
+        // 首帧必出关键帧
+        let f1 = sampler.process_frame(1, &base, false);
+        assert!(f1.is_some());
+
+        // 连续 10 帧静止画面应 100% 跳过
+        for id in 2..=11 {
+            assert!(sampler.process_frame(id, &base, false).is_none());
+        }
+        assert_eq!(sampler.skipped_static_frames, 10);
+
+        // 因果事件 force_keyframe=true 即使静止也强制采样
+        assert!(sampler.process_frame(12, &base, true).is_some());
+
+        // 右下角局部突变应触发关键帧并切出 ROI
+        let mut changed = base.clone();
+        for y in 200..320 {
+            for x in 400..580 {
+                changed.put_pixel(x, y, image::Rgb([220, 20, 20]));
+            }
+        }
+        let f13 = sampler.process_frame(13, &changed, false).expect("should emit keyframe");
+        assert!(f13.diff_score >= 3.5);
+        assert!(f13.roi_jpeg_b64.is_some());
+        assert!(f13.roi_box.is_some());
+    }
+}

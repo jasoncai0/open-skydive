@@ -5,6 +5,7 @@ members = [
     "crates/skydive-server",
     "crates/skydive-client",
     "crates/skydive-e2e",
+    "crates/skydive-bench",
 ]
 
 [workspace.package]

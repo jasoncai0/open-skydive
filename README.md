@@ -123,6 +123,21 @@ V1–V7 验证项一览：
 - **V6**：物理鼠标抢占 `HumanOverride` 自动让权 + `/api/state` 遥测面板校验
 - **V7**：WebRTC Opus 音频轨双轨上行 + VAD 语音唤醒 + Guide 只指不点叠加层
 
+### 场景 1.5：运行实时率与响应速率基准评测（`skydive-bench`）
+
+```bash
+# 离线管线天花板评测（含 <=200ms 实时率、RTF、CPM 与 Tier 1 微秒级门禁）
+RUST_LOG=warn,webrtc_ice=error,webrtc_mdns=error,skydive_bench=info \
+  cargo run --release --bin skydive-bench
+```
+
+在 Apple Silicon (`--release`) 下的实测结果：
+- **本地全管线 P50**：`8.13 ms`（理论上限 `123.1 FPS`，`@3 FPS RTF = 0.024`），Tier 1 安全门控 `0.369 µs/op`
+- **WebRTC 端到端天花板（Mock 0ms）**：`P50 = 12.2 ms`、`P95 = 20.0 ms`、等效速率 `4,910.2 CPM`、`≤200ms` 实时达标率 `100%`
+- **公网真实 Gemini 3.5 Flash Lite**：`P50 = 2,259.8 ms`（本地管线仅占 `0.4%`，云端 HTTP VLM 推理占 `99.6%`）
+
+完整数据与延迟归因分析见 [docs/BENCHMARKS.md](docs/BENCHMARKS.md)。
+
 ### 场景 2：启动本地服务端 + 实时监控面板 + macOS 端侧 Harness
 
 **终端 1 — 启动云端服务与 Web 控制台**：

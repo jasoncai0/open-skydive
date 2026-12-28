@@ -114,4 +114,26 @@ mod tests {
             SafetyVerdict::Allow
         );
     }
+
+    #[test]
+    fn blocks_write_in_sensitive_window_but_allows_guide() {
+        let win = WindowFingerprint::new("1Password", "Vault");
+        let click = ActionKind::Click {
+            point: NormPoint::new(400.0, 300.0),
+            right_button: false,
+        };
+        assert!(matches!(
+            SafetyGate::evaluate_tier1("open vault", &win, &click),
+            SafetyVerdict::EscalateConfirm { .. }
+        ));
+
+        let guide = ActionKind::Guide {
+            point: NormPoint::new(400.0, 300.0),
+            label: "Unlock button".into(),
+        };
+        assert_eq!(
+            SafetyGate::evaluate_tier1("where is unlock", &win, &guide),
+            SafetyVerdict::Allow
+        );
+    }
 }

@@ -140,3 +140,48 @@ fn map_key(k: &str) -> Option<Key> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use skydive_proto::NormPoint;
+
+    #[test]
+    fn dry_run_handles_all_action_primitives() {
+        let exec = ActionExecutor::new(ExecutorConfig::default());
+        let actions = vec![
+            ActionKind::Click {
+                point: NormPoint::new(500.0, 500.0),
+                right_button: false,
+            },
+            ActionKind::DoubleClick {
+                point: NormPoint::new(200.0, 300.0),
+            },
+            ActionKind::Drag {
+                from: NormPoint::new(100.0, 100.0),
+                to: NormPoint::new(400.0, 400.0),
+                duration_ms: 120,
+            },
+            ActionKind::Scroll {
+                point: NormPoint::new(500.0, 500.0),
+                delta_y: -80,
+            },
+            ActionKind::TypeText {
+                text: "hello".into(),
+            },
+            ActionKind::Hotkey {
+                keys: vec!["meta".into(), "c".into()],
+            },
+            ActionKind::Guide {
+                point: NormPoint::new(800.0, 100.0),
+                label: "Settings".into(),
+            },
+            ActionKind::Noop {
+                reason: "idle".into(),
+            },
+        ];
+        for a in actions {
+            assert!(exec.execute(&a).is_ok());
+        }
+    }
+}

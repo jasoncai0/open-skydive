@@ -26,3 +26,7 @@ jobs:
         env:
           RUST_LOG: info,webrtc_ice=error,webrtc_mdns=error
         run: cargo run --bin skydive-e2e
+      - name: Run real-time rate & latency benchmark gates (release)
+        env:
+          RUST_LOG: warn,webrtc_ice=error,webrtc_mdns=error,skydive_bench=info
+        run: cargo run --release --bin skydive-bench
