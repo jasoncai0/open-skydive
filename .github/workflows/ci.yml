@@ -15,9 +15,11 @@ concurrency:
 
 jobs:
   test-and-e2e:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Install Linux X11 dev headers for enigo
+        run: sudo apt-get update && sudo apt-get install -y libxdo-dev
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Run unit tests
