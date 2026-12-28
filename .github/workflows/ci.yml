@@ -30,3 +30,7 @@ jobs:
         env:
           RUST_LOG: warn,webrtc_ice=error,webrtc_mdns=error,skydive_bench=info
         run: cargo run --release --bin skydive-bench
+      - name: Run 20-round long-horizon game case (release)
+        env:
+          RUST_LOG: warn,webrtc_ice=error,webrtc_mdns=error,skydive_game_case=info
+        run: cargo run --release --bin skydive-game-case

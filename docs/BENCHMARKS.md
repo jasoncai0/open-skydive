@@ -61,3 +61,27 @@ RUST_LOG=warn,webrtc_ice=error,webrtc_mdns=error,skydive_bench=info \
 1. **端云管线本身不是瓶颈**：纯 Rust + WebRTC（H.264 编码 → ICE/DTLS/SRTP 传输 → OpenH264 解码 → 双尺度 ROI 采样 → Tier 1 门控 → DataChannel 下发 → 端侧坐标栅栏 → ACK）全链路 P50 仅 **12.2 ms**，在公网 VLM 总延迟中仅占 **0.4%**。
 2. **外部公网 HTTP VLM 占总延迟的 99.6%**：这直接验证了 OpenAI Skydive 实现 ~200ms / 300 CPM 的真正壁垒不在前端或 WebRTC 传输，而在云端 **Transceiver 直连推理集群 + GPU 显存持久化增量 KV-Cache（省去 HTTP 往返与全量视觉重编码）+ 专用实时多模态模型（GPT-6.1 Terra）**。
 3. **CI 性能回归门禁**：`skydive-bench` 在离线模式下内置硬断言（`RTF @3FPS < 1.0`、`Tier 1 < 100 µs`、`P95 RTT < 200 ms`、`≤200ms 实时率 ≥ 95%`），已接入 GitHub Actions 自动防性能退化。
+
+---
+
+## 5. 长任务实战 Case：Neon Target Arena 完整一轮游戏（`skydive-game-case`）
+
+在交互式小游戏 `Neon Target Arena` 中，每回合画布刷新一个绿色/金色靶心与一个红色炸弹陷阱，并中途注入 **Barge-in 策略切换（第 5 回合）** 与 **OS 突发弹窗（第 6 回合，验证坐标栅栏防误点）**，完整跑完一整轮游戏直至通关结算。
+
+```bash
+# 离线 20 回合长任务压测（像素视觉求解器，不作弊读状态）
+RUST_LOG=warn,webrtc_ice=error,webrtc_mdns=error,skydive_game_case=info \
+  cargo run --release --bin skydive-game-case
+
+# 真实 Google Gemini 3.5 Flash Lite 亲自玩一轮 5 回合游戏
+set -a && source .env && set +a
+SKYDIVE_GAME_ROUNDS=5 RUST_LOG=warn,webrtc_ice=error,webrtc_mdns=error,skydive_game_case=info \
+  cargo run --release --bin skydive-game-case
+```
+
+| 模式 | 回合数 | 总耗时 | 得分 / 最高连击 | 命中率 | 误触炸弹 | 单回合 P50 RTT | WebRTC 指标 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| **Offline Vision Bot**（20 轮 + 弹窗 + Barge-in） | 20 | **0.51 s** | **295 pts / 15 Combo** | **95.0%** (19/20) | **0** | **18.0 ms** | `decoded=21, roi=19, acked=21, nacked=17(弹窗全拦), rollbacks=18` |
+| **LIVE `gemini-3.5-flash-lite`**（5 轮 + Barge-in） | 5 | **13.60 s** | **40 pts / 4 Combo** | **80.0%** (4/5) | **0** | **2,383.3 ms** | `decoded=5, roi=4, acked=5, rollbacks=1` |
+
+真实 `gemini-3.5-flash-lite` 玩一轮游戏录屏动图见 [docs/assets/game-demo.gif](assets/game-demo.gif)。

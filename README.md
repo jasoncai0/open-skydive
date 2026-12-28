@@ -16,6 +16,9 @@ cargo run --bin skydive-e2e
 ![Open-Skydive Live Demo](docs/assets/demo.gif)
 
 - 完整高清演示视频：[docs/assets/demo.mp4](docs/assets/demo.mp4)
+- 长任务实战：真实 `gemini-3.5-flash-lite` 经 WebRTC 玩一轮 **Neon Target Arena** 小游戏（4/5 命中、0 误触炸弹）：
+
+![Open-Skydive Live Game Demo](docs/assets/game-demo.gif)
 
 ### 实时可观测性控制台（`http://127.0.0.1:8787/`）
 
