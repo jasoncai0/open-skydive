@@ -173,9 +173,22 @@ cargo run --bin skydive-client -- \
 cargo run --bin skydive-client -- \
   --server http://127.0.0.1:8787 \
   --source screen \
+  --screen-index auto \
   --live \
   --lock-window "Notes" \
   --goal "在备忘录中输入一段测试文字"
+```
+
+### 场景 3：真机一键游玩《The Bazaar》
+
+已内置 macOS 权限预检、`AVFoundation` 自动匹配 `Capture screen 0`（`-pixel_format nv12` + 5s 首帧超时）、1280px 高清采样、2.5s 战斗动画防抖与 [prompts/the_bazaar.txt](prompts/the_bazaar.txt) 策略提示词：
+
+```bash
+# 第一步：安全试跑（真实录屏 + Gemini 决策 + 在 http://127.0.0.1:8787/ 画落点红圈，不真点）
+./scripts/play-bazaar.sh
+
+# 第二步：确认落点准确后，真机接管游玩（窗口锁死在 The Bazaar；晃动鼠标自动让权，Ctrl+C 急停）
+./scripts/play-bazaar.sh --live
 ```
 
 ### 交互终端快捷键与命令（REPL）

@@ -105,10 +105,46 @@ fn fill_rect(img: &mut RgbImage, x0: u32, y0: u32, w: u32, h: u32, color: [u8; 3
     }
 }
 
-/// 启动 macOS 真实屏幕采集（通过本机 ffmpeg avfoundation 零 B 帧编码输出 Annex-B H.264 帧）
+/// 自动解析 `ffmpeg -f avfoundation -list_devices true -i ""` 输出，定位 `Capture screen 0` 的真实索引
+pub fn detect_macos_screen_index() -> Result<u32> {
+    let out = std::process::Command::new("ffmpeg")
+        .args(["-f", "avfoundation", "-list_devices", "true", "-i", ""])
+        .output()?;
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    parse_capture_screen_index(&stderr)
+        .ok_or_else(|| anyhow!("no `Capture screen` device found in ffmpeg avfoundation list"))
+}
+
+pub fn parse_capture_screen_index(ffmpeg_stderr: &str) -> Option<u32> {
+    let mut in_video = false;
+    for line in ffmpeg_stderr.lines() {
+        if line.contains("AVFoundation video devices:") {
+            in_video = true;
+            continue;
+        }
+        if line.contains("AVFoundation audio devices:") {
+            break;
+        }
+        if in_video && line.contains("Capture screen") {
+            // 匹配类似 `[AVFoundation indev @ ...] [3] Capture screen 0`
+            if let Some(pos) = line.rfind("] Capture screen") {
+                let prefix = &line[..pos];
+                if let Some(open) = prefix.rfind('[') {
+                    if let Ok(idx) = prefix[open + 1..].trim().parse::<u32>() {
+                        return Some(idx);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+/// 启动 macOS 真实屏幕采集（通过本机 ffmpeg avfoundation + nv12 零 B 帧编码输出 Annex-B H.264 帧）
 pub fn spawn_macos_screen_capture(
     fps: u32,
     screen_index: u32,
+    scale_width: u32,
 ) -> Result<mpsc::Receiver<Bytes>> {
     let (tx, rx) = mpsc::channel::<Bytes>(4);
     let mut child = Command::new("ffmpeg")
@@ -117,6 +153,8 @@ pub fn spawn_macos_screen_capture(
             "error",
             "-f",
             "avfoundation",
+            "-pixel_format",
+            "nv12",
             "-framerate",
             &fps.to_string(),
             "-capture_cursor",
@@ -124,7 +162,7 @@ pub fn spawn_macos_screen_capture(
             "-i",
             &format!("{screen_index}:none"),
             "-vf",
-            "scale=1280:-2",
+            &format!("scale={scale_width}:-2"),
             "-c:v",
             "libx264",
             "-preset",
@@ -151,20 +189,38 @@ pub fn spawn_macos_screen_capture(
         .take()
         .ok_or_else(|| anyhow!("failed to open ffmpeg stdout"))?;
 
-    info!("Started macOS ffmpeg screen capture (fps={fps}, screen_index={screen_index})");
+    info!(
+        "Started macOS ffmpeg screen capture (fps={fps}, screen_index={screen_index}, width={scale_width}, pixel_format=nv12)"
+    );
 
     tokio::spawn(async move {
         let mut buf = vec![0u8; 64 * 1024];
         let mut acc = Vec::<u8>::with_capacity(256 * 1024);
+        let mut got_first_frame = false;
         loop {
-            match stdout.read(&mut buf).await {
+            let read_fut = stdout.read(&mut buf);
+            let read_res = if !got_first_frame {
+                // 首帧 5 秒硬超时，避免无屏幕录制权限时静默挂死
+                match tokio::time::timeout(std::time::Duration::from_secs(5), read_fut).await {
+                    Ok(r) => r,
+                    Err(_) => {
+                        warn!(
+                            "ffmpeg screen capture timed out waiting for first frame (5s) - check macOS Screen Recording permission!"
+                        );
+                        break;
+                    }
+                }
+            } else {
+                read_fut.await
+            };
+            match read_res {
                 Ok(0) => {
                     debug!("ffmpeg screen capture EOF");
                     break;
                 }
                 Ok(n) => {
+                    got_first_frame = true;
                     acc.extend_from_slice(&buf[..n]);
-                    // 按 Annex-B 起始码切分完整 Access Unit（遇到下一个 SPS/IDR/Slice 吐出上一帧）
                     while let Some(frame) = pop_annexb_unit(&mut acc) {
                         if tx.try_send(frame).is_err() {
                             // Drop-Oldest 背压保护
@@ -223,5 +279,17 @@ mod tests {
         let u2 = pop_annexb_unit(&mut buf).unwrap();
         assert_eq!(&u2[..], &[0, 0, 0, 1, 0x68, 0xCE]);
         assert!(pop_annexb_unit(&mut buf).is_none());
+    }
+
+    #[test]
+    fn parses_capture_screen_index_from_avfoundation_list() {
+        let sample = "\
+[AVFoundation indev @ 0x14cf05160] AVFoundation video devices:
+[AVFoundation indev @ 0x14cf05160] [0] FaceTime HD Camera
+[AVFoundation indev @ 0x14cf05160] [1] iPhone Camera
+[AVFoundation indev @ 0x14cf05160] [3] Capture screen 0
+[AVFoundation indev @ 0x14cf05160] AVFoundation audio devices:
+[AVFoundation indev @ 0x14cf05160] [0] MacBook Pro Mic";
+        assert_eq!(parse_capture_screen_index(sample), Some(3));
     }
 }

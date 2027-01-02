@@ -24,6 +24,8 @@ pub struct SamplerConfig {
     pub roi_size: u32,
     /// JPEG 压缩质量
     pub jpeg_quality: u8,
+    /// 相邻两次 VLM 推理的最小冷却间隔（毫秒），防止游戏战斗动画期疯狂消耗 API 限额
+    pub min_turn_interval_ms: u64,
 }
 
 impl Default for SamplerConfig {
@@ -33,6 +35,7 @@ impl Default for SamplerConfig {
             global_width: 768,
             roi_size: 512,
             jpeg_quality: 72,
+            min_turn_interval_ms: 0,
         }
     }
 }

@@ -464,8 +464,10 @@ pub async fn handle_webrtc_offer(
 
         tokio::spawn(async move {
             let _pc_guard = pc_keepalive;
+            let min_interval = Duration::from_millis(sampler_cfg.min_turn_interval_ms);
             let mut sampler = VisualSampler::new(sampler_cfg);
             let mut last_processed_frame_id = 0u64;
+            let mut last_turn_at: Option<Instant> = None;
 
             while !aborted.load(Ordering::Relaxed) {
                 wake_notify.notified().await;
@@ -474,6 +476,15 @@ pub async fn handle_webrtc_offer(
                 }
                 if frozen_confirm.lock().await.is_some() {
                     continue;
+                }
+
+                // 冷却节流：防止游戏自动战斗动画期间高频触发云端 API 限流
+                if !min_interval.is_zero() {
+                    if let Some(prev_t) = last_turn_at {
+                        if prev_t.elapsed() < min_interval {
+                            continue;
+                        }
+                    }
                 }
 
                 // 因果门控检查：若有未 ACK 的关键动作在途且未超 600ms 超时，先等待端侧回执防盲目连点
@@ -539,6 +550,7 @@ pub async fn handle_webrtc_offer(
                 };
 
                 let turn_goal = turn_input.user_goal.clone();
+                last_turn_at = Some(Instant::now());
                 let decision = match provider.decide(turn_input).await {
                     Ok(d) => d,
                     Err(e) => {

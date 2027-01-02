@@ -1,9 +1,10 @@
-use anyhow::Result;
+use anyhow::{anyhow, Result};
 use clap::Parser;
 use skydive_client::{
-    capture::{spawn_macos_screen_capture, SyntheticH264Encoder},
+    capture::{detect_macos_screen_index, spawn_macos_screen_capture, SyntheticH264Encoder},
     executor::ExecutorConfig,
     fence::{CoordinateFence, MacOsWindowProbe, SimulatedWindowProbe, WindowProbe},
+    macos_perm::{ensure_permissions, focus_or_launch_app},
     override_guard::{detect_logical_screen_size, spawn_mouse_override_guard},
     webrtc_client::SkydiveClient,
 };
@@ -36,6 +37,10 @@ struct Args {
     #[arg(long)]
     lock_window: Option<String>,
 
+    /// 启动前自动拉起或置前指定应用（如 "The Bazaar"），未设 --lock-window 时自动锁定到该应用
+    #[arg(long)]
+    focus_app: Option<String>,
+
     /// 画面源: screen (macOS ffmpeg 真实录屏) | synthetic (内置动态合成测试帧)
     #[arg(long, default_value = "screen")]
     source: String,
@@ -43,15 +48,20 @@ struct Args {
     #[arg(long, default_value_t = 4)]
     fps: u32,
 
-    #[arg(long, default_value_t = 1)]
-    screen_index: u32,
+    /// 屏幕采集设备索引：`auto` 自动匹配 `Capture screen 0`，或手动填数字（如 `3`）
+    #[arg(long, default_value = "auto")]
+    screen_index: String,
 
-    #[arg(long, default_value_t = 60)]
+    /// 采集输出宽度（px），游戏文字场景建议 1280
+    #[arg(long, default_value_t = 1280)]
+    capture_width: u32,
+
+    #[arg(long, default_value_t = 180)]
     duration_secs: u64,
 
     /// 开启终端实时交互（随时输入新指令 Barge-in，或输入 y/n 审批 Tier 2 高危操作）
-    #[arg(long, default_value_t = true)]
-    interactive: bool,
+    #[arg(long, default_value_t = false)]
+    no_interactive: bool,
 }
 
 #[tokio::main]
@@ -61,6 +71,23 @@ async fn main() -> Result<()> {
         .init();
 
     let args = Args::parse();
+
+    // 1. 启动前硬校验 macOS 权限，缺权限立即报错退出不挂死
+    if args.source == "screen" || args.live {
+        ensure_permissions(args.source == "screen", args.live)?;
+    }
+
+    // 2. 自动置前或拉起目标应用（例如 "The Bazaar"）
+    let mut lock_window = args.lock_window.clone();
+    if let Some(app) = &args.focus_app {
+        info!("Focusing/launching target app: {app}");
+        focus_or_launch_app(app)?;
+        if lock_window.is_none() {
+            lock_window = Some(app.clone());
+        }
+        tokio::time::sleep(Duration::from_millis(800)).await;
+    }
+
     let (screen_w, screen_h) = detect_logical_screen_size();
     let probe: Arc<dyn WindowProbe> = if args.source == "screen" {
         Arc::new(MacOsWindowProbe)
@@ -71,7 +98,7 @@ async fn main() -> Result<()> {
         )))
     };
 
-    let fence = CoordinateFence::new(args.lock_window.clone());
+    let fence = CoordinateFence::new(lock_window.clone());
     let exec_cfg = ExecutorConfig {
         live_mode: args.live,
         screen_w,
@@ -80,7 +107,7 @@ async fn main() -> Result<()> {
 
     info!(
         "Connecting to {} (live={}, screen={}x{}, lock_window={:?}, source={})",
-        args.server, args.live, screen_w, screen_h, args.lock_window, args.source
+        args.server, args.live, screen_w, screen_h, lock_window, args.source
     );
     let client = Arc::new(SkydiveClient::connect(&args.server, probe, fence, exec_cfg).await?);
 
@@ -97,7 +124,6 @@ async fn main() -> Result<()> {
 
     client.send_user_intent(args.goal.clone(), false).await?;
 
-    // 记录最新待审批的 Tier 2 seq，供交互终端 y/n 回复
     let pending_confirm_seq = Arc::new(AtomicU64::new(0));
     {
         let client_dl = client.clone();
@@ -121,8 +147,7 @@ async fn main() -> Result<()> {
         });
     }
 
-    // 交互终端：支持实时 Barge-in、y/n 审批、resume、abort
-    if args.interactive {
+    if !args.no_interactive {
         let client_repl = client.clone();
         let pending_seq = pending_confirm_seq.clone();
         tokio::spawn(async move {
@@ -166,7 +191,16 @@ async fn main() -> Result<()> {
 
     let frame_dur = Duration::from_millis((1000 / args.fps.max(1)) as u64);
     if args.source == "screen" {
-        let mut rx = spawn_macos_screen_capture(args.fps, args.screen_index)?;
+        let screen_idx = if args.screen_index.eq_ignore_ascii_case("auto") {
+            let idx = detect_macos_screen_index()?;
+            info!("Auto-detected macOS screen capture index: {idx}");
+            idx
+        } else {
+            args.screen_index
+                .parse::<u32>()
+                .map_err(|_| anyhow!("invalid --screen-index: {}", args.screen_index))?
+        };
+        let mut rx = spawn_macos_screen_capture(args.fps, screen_idx, args.capture_width)?;
         let deadline = tokio::time::Instant::now() + Duration::from_secs(args.duration_secs);
         let mut frame_id = 0u64;
         while tokio::time::Instant::now() < deadline {
